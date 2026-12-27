@@ -1,4 +1,5 @@
 export const LIMITS = { count: 20, fileBytes: 15 * 1024 ** 2, totalBytes: 80 * 1024 ** 2, pixels: 12_000_000, side: 8192, outputBytes: 80 * 1024 ** 2 };
+export type Placement = 'full' | 'article' | 'grid' | 'hero';
 export type Format = 'webp' | 'jpeg' | 'png';
 export const MIME: Record<Format, string> = { webp: 'image/webp', jpeg: 'image/jpeg', png: 'image/png' };
 export type Meta = { width: number; height: number; format: Format; orientation: number };
@@ -64,9 +65,19 @@ export function safeStem(name: string, used: Set<string>) {
 }
 export function saving(source: number, result: number) { return source ? (source-result)/source*100 : 0; }
 export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
-export function responsiveHtml(variants: Pick<Variant, 'name'|'width'|'height'>[], alt: string) {
+export function responsiveAttributes(maxWidth:number,placement:Placement='full'){
+  const cap=placement==='article'?Math.min(maxWidth,720):maxWidth;
+  let sizes=`(max-width: ${cap}px) 100vw, ${cap}px`;
+  if(placement==='grid'&&cap>320){
+    const mobile=cap<640?`(max-width: ${cap}px) 100vw, (max-width: 640px) ${cap}px`:'(max-width: 640px) 100vw';
+    sizes=`${mobile}, (max-width: ${cap*2}px) 50vw, ${cap}px`;
+  }
+  return {sizes,loading:placement==='hero'?'eager':'lazy',fetchPriority:placement==='hero'?'high':undefined} as const;
+}
+export function responsiveHtml(variants: Pick<Variant, 'name'|'width'|'height'>[], alt: string, placement:Placement='full') {
   const last = variants.at(-1)!;
-  return `<img\n  src="assets/${escapeHtml(last.name)}"\n  srcset="${variants.map(v=>`assets/${escapeHtml(v.name)} ${v.width}w`).join(', ')}"\n  sizes="(max-width: ${last.width}px) 100vw, ${last.width}px"\n  width="${last.width}" height="${last.height}"\n  alt="${escapeHtml(alt)}"\n  loading="lazy" decoding="async"\n>`;
+  const attrs=responsiveAttributes(last.width,placement);
+  return `<img\n  src="assets/${escapeHtml(last.name)}"\n  srcset="${variants.map(v=>`assets/${escapeHtml(v.name)} ${v.width}w`).join(', ')}"\n  sizes="${attrs.sizes}"\n  width="${last.width}" height="${last.height}"\n  alt="${escapeHtml(alt)}"\n  loading="${attrs.loading}"${attrs.fetchPriority?' fetchpriority="high"':''} decoding="async"\n>`;
 }
 export function checkAbort(signal: AbortSignal) { if (signal.aborted) throw new DOMException('Cancelled','AbortError'); }
 export function readBlob(blob:Blob, signal?:AbortSignal):Promise<ArrayBuffer> {

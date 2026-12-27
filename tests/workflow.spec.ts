@@ -76,3 +76,54 @@ test('extreme portrait has a bounded queue thumbnail and truthful full-size vari
  const dimensions=await page.locator('.thumb img').evaluate((img:HTMLImageElement)=>({width:img.naturalWidth,height:img.naturalHeight}));expect(dimensions.width).toBeGreaterThan(0);expect(dimensions.height).toBeGreaterThan(0);expect(dimensions.width).toBeLessThanOrEqual(256);expect(dimensions.height).toBeLessThanOrEqual(256);
  const {manifest}=await verifyZip(await download(page),`${browserName}-tall`);expect(manifest.images[0].variants).toHaveLength(1);expect(manifest.images[0].variants[0]).toMatchObject({width:256,height:8192});
 });
+test('placement changes HTML and ZIP metadata without re-encoding assets',async({page,browser,browserName})=>{
+ await page.getByRole('button',{name:'Try a demo'}).click();await build(page,3);
+ const initial=await verifyZip(await download(page),browserName+'-placement-before');
+ const initialImage=initial.manifest.images[0];
+ const placement=page.getByLabel('Image placement',{exact:true});
+ await placement.selectOption('hero');
+ await expect(page.locator('.status.complete')).toHaveCount(3);
+ await page.getByText('Responsive HTML',{exact:true}).click();
+ await expect(page.locator('.html-details code')).toContainText('loading="eager" fetchpriority="high"');
+ await page.locator('.queue-row').nth(1).getByRole('button',{name:'Compare',exact:true}).click();
+ await expect(placement).toHaveValue('full');
+ await placement.selectOption('grid');
+ await page.locator('.queue-row').nth(2).getByRole('button',{name:'Compare',exact:true}).click();
+ await placement.selectOption('article');
+ await page.locator('.queue-row').nth(0).getByRole('button',{name:'Compare',exact:true}).click();
+ await expect(placement).toHaveValue('hero');
+ await expect(page.locator('.status.complete')).toHaveCount(3);
+ const final=await verifyZip(await download(page),browserName+'-placement-after');
+ expect(final.manifest.images.map((i:any)=>i.placement)).toEqual(['hero','grid','article']);
+ expect(final.manifest.images[0].responsive).toMatchObject({loading:'eager',fetchPriority:'high'});
+ expect(final.manifest.images[1].responsive.loading).toBe('lazy');
+ const parsed=await page.evaluate(html=>Array.from(new DOMParser().parseFromString(html,'text/html').querySelectorAll('img'),i=>({sizes:i.getAttribute('sizes'),loading:i.getAttribute('loading'),priority:i.getAttribute('fetchpriority')})),final.html);
+ expect(parsed).toEqual(final.manifest.images.map((i:any)=>({sizes:i.responsive.sizes,loading:i.responsive.loading,priority:i.responsive.fetchPriority??null})));
+ for(const image of initial.manifest.images)for(const variant of image.variants){
+   expect(Buffer.compare(initial.entries[variant.path],final.entries[variant.path])).toBe(0);
+ }
+ expect(final.manifest.assetsBytes).toBe(initial.manifest.assetsBytes);
+ expect(final.manifest.images[0].variants).toEqual(initialImage.variants);
+ await page.setViewportSize({width:390,height:844});await page.locator('.top-actions select').selectOption('ru');
+ await expect(page.getByLabel('Место изображения',{exact:true})).toHaveValue('hero');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.locator('.placement-field').screenshot({path:'qa/generated/placement-mobile.png'});
+ // Load the actual exported HTML and bytes in fresh, isolated viewports.
+ for(const [viewport,expectedWidth] of [[1000,640],[1800,900]]){
+   const context=await browser.newContext({viewport:{width:viewport,height:1000},deviceScaleFactor:1});
+   const exported=await context.newPage();
+   const root='http://127.0.0.1:4174/framepack/handoff-check/';
+   await exported.route(root+'**',async route=>{
+     const key=route.request().url().slice(root.length)||'responsive.html';
+     const entry=final.entries[key];
+     if(!entry){await route.abort();return;}
+     await route.fulfill({body:Buffer.from(entry),contentType:key.endsWith('.html')?'text/html':'image/webp'});
+   });
+   await exported.goto(root+'responsive.html');
+   const grid=exported.locator('img').nth(1);
+   await grid.scrollIntoViewIfNeeded();
+   await expect.poll(()=>grid.evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0?img.currentSrc:'')).toContain(`transparent-mark-${expectedWidth}w.webp`);
+   await context.close();
+ }
+
+});

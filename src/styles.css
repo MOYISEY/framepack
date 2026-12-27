@@ -8,3 +8,9 @@
 .recipe fieldset{min-inline-size:0}.field{min-width:0}.width-options{display:flex;flex-wrap:wrap}.width-options button{flex:1 0 30%;min-width:min-content}
 
 .topbar{height:auto;min-height:88px;padding:18px 0;flex-wrap:wrap;gap:12px}.brand{flex-wrap:wrap;max-width:100%}.panel-heading h2{min-width:0;flex-wrap:wrap}.variant-picker{flex-wrap:wrap}.field label{flex-wrap:wrap;gap:8px}.stats>div,.stats span,.stats strong{min-width:0}.stats strong{overflow-wrap:anywhere}.file-info p{overflow-wrap:anywhere}@media(max-width:450px){.topbar{min-height:72px;padding:14px 0}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stats>div{grid-template-columns:minmax(0,1fr)}.stats strong{grid-column:auto}.recipe fieldset{grid-template-columns:minmax(0,1fr)}.queue-row{flex-wrap:wrap}.row-end{width:100%;max-width:none;flex-direction:row;justify-content:space-between;flex-wrap:wrap;gap:8px}.row-buttons{flex-wrap:wrap}.inspect-name{max-width:100%;white-space:normal;overflow-wrap:anywhere}}
+
+.placement-field{border-top:1px solid var(--line);padding:18px 24px;display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+.placement-field label{font-size:.875rem;font-weight:600}
+.placement-field select{width:100%;min-width:0;max-width:440px;min-height:44px;background:var(--soft);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:10px 12px;font-size:.875rem}
+.placement-field p{margin:0}
+@media(max-width:600px){.placement-field{padding:18px 16px}}
